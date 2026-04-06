@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dhaka Article/Story - Share Thoughts & Stories</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <nav class="navbar">
+            <div class="nav-container">
+                <div class="logo">
+                    <h2><i class="fas fa-feather"></i> Dhaka Article/Story</h2>
+                </div>
+                <div class="nav-menu" id="nav-menu">
+                    <button class="admin-btn" id="adminBtn">
+                        <i class="fas fa-user-edit"></i> Admin
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="hero-content">
+            <h1>Welcome to My World of Words</h1>
+            <p>Stories, thoughts, and experiences from Dhaka and beyond</p>
+        </div>
+    </section>
+
+    <!-- Posts Section -->
+    <section class="posts-section">
+        <div class="container">
+            <h2 class="section-title">Latest Articles & Stories</h2>
+            <div class="posts-grid" id="postsGrid">
+                <!-- Posts will be loaded here -->
+            </div>
+        </div>
+    </section>
+
+    <!-- Admin Modal -->
+    <div class="modal" id="adminModal">
+        <div class="modal-content">
+            <span class="close" id="closeModal">&times;</span>
+            <div class="admin-login" id="adminLogin">
+                <h3>Admin Login</h3>
+                <form id="adminForm">
+                    <input type="email" id="adminEmail" placeholder="Your Gmail" required>
+                    <input type="password" id="adminPassword" placeholder="Password" required>
+                    <button type="submit">Login as Admin</button>
+                </form>
+            </div>
+            <div class="admin-dashboard" id="adminDashboard" style="display: none;">
+                <h3>Admin Dashboard</h3>
+                <form id="newPostForm" class="new-post-form">
+                    <input type="text" id="postTitle" placeholder="Article Title" required>
+                    <textarea id="postContent" placeholder="Write your story/article..." required></textarea>
+                    <input type="text" id="postImage" placeholder="Image URL (optional)">
+                    <button type="submit">Publish Article</button>
+                </form>
+                <div class="admin-actions">
+                    <button id="logoutBtn">Logout</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Post Modal for Reading -->
+    <div class="post-modal" id="postModal">
+        <div class="post-modal-content">
+            <span class="post-close" id="postClose">&times;</span>
+            <div class="post-content" id="postContentModal"></div>
+            <div class="comments-section" id="commentsSection"></div>
+            <div class="comment-form" id="commentFormContainer">
+                <form id="commentForm">
+                    <input type="email" id="commentEmail" placeholder="Your Gmail" required>
+                    <textarea id="commentText" placeholder="Share your thoughts..." required></textarea>
+                    <button type="submit">Post Comment</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getAnalytics } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js';
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+        import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+        // Your Firebase config (replace with your config)
+        const firebaseConfig = {
+            // Add your Firebase config here
+            apiKey: "your-api-key",
+            authDomain: "your-project.firebaseapp.com",
+            projectId: "your-project-id",
+            // ... rest of config
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // DOM Elements
+        const adminBtn = document.getElementById('adminBtn');
+        const adminModal = document.getElementById('adminModal');
+        const adminLogin = document.getElementById('adminLogin');
+        const adminDashboard = document.getElementById('adminDashboard');
+        const adminForm = document.getElementById('adminForm');
+        const newPostForm = document.getElementById('newPostForm');
+        const postsGrid = document.getElementById('postsGrid');
+        const postModal = document.getElementById('postModal');
+
+        let currentUser = null;
+        let currentPostId = null;
+
+        // Admin Login
+        adminForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('adminEmail').value;
+            const password = document.getElementById('adminPassword').value;
+
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                currentUser = userCredential.user;
+                adminLogin.style.display = 'none';
+                adminDashboard.style.display = 'block';
+            } catch (error) {
+                alert('Login failed: ' + error.message);
+            }
+        });
+
+        // Create New Post
+        newPostForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const title = document.getElementById('postTitle').value;
+            const content = document.getElementById('postContent').value;
+            const image = document.getElementById('postImage').value;
+
+            try {
+                await addDoc(collection(db, 'posts'), {
+                    title,
+                    content,
+                    image,
+                    author: currentUser.email,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                alert('Article published successfully!');
+                newPostForm.reset();
+                loadPosts();
+            } catch (error) {
+                alert('Error publishing: ' + error.message);
+            }
+        });
+
+        // Load Posts
+        async function loadPosts() {
+            const q = query(collection(db, 'posts'), orderBy('createdAt', 'desc'));
+            const querySnapshot = await getDocs(q);
+            postsGrid.innerHTML = '';
+            
+            querySnapshot.forEach((doc) => {
+                const post = doc.data();
+                const postElement = createPostCard(doc.id, post);
+                postsGrid.appendChild(postElement);
+            });
+        }
+
+        // Create Post Card
+        function createPostCard(id, post) {
+            const card = document.createElement('div');
+            card.className = 'post-card';
+            card.innerHTML = `
+                <div class="post-image" style="background-image: url('${post.image || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400')">
+                    <div class="post-overlay">
+                        <i class="fas fa-book-open"></i>
+                    </div>
+                </div>
+                <div class="post-content">
+                    <h3>${post.title}</h3>
+                    <p>${post.content.substring(0, 150)}...</p>
+                    <div class="post-meta">
+                        <span>By Admin</span>
+                        <span>${post.createdAt ? new Date(post.createdAt.toDate()).toLocaleDateString() : 'Just now'}</span>
+                    </div>
+                    <button class="read-more-btn" onclick="openPostModal('${id}')">Read More</button>
+                </div>
+            `;
+            return card;
+        }
+
+        // Open Post Modal
+        window.openPostModal = async function(postId) {
+            currentPostId = postId;
+            postModal.style.display = 'flex';
+            
+            const docSnap = await getDoc(doc(db, 'posts', postId));
+            if (docSnap.exists()) {
+                const post = docSnap.data();
+                document.getElementById('postContentModal').innerHTML = `
+                    <img src="${post.image || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800'}" alt="${post.title}">
+                    <h2>${post.title}</h2>
+                    <div class="post-body">${post.content}</div>
+                `;
+                loadComments(postId);
+            }
+        }
+
+        // Load Comments
+        async function loadComments(postId) {
+            const commentsRef = collection(db, `posts/${postId}/comments`);
+            const q = query(commentsRef, orderBy('createdAt', 'desc'));
+            const querySnapshot = await getDocs(q);
+            
+            const commentsSection = document.getElementById('commentsSection');
+            commentsSection.innerHTML = '<h4>Comments</h4>';
+            
+            querySnapshot.forEach((doc) => {
+                const comment = doc.data();
+                const commentEl = document.createElement('div');
+                commentEl.className = 'comment';
+                commentEl.innerHTML = `
+                    <div class="comment-header">
+                        <strong>${comment.email}</strong>
+                        <span>${comment.createdAt ? new Date(comment.createdAt.toDate()).toLocaleDateString() : 'Just now'}</span>
+                    </div>
+                    <p>${comment.text}</p>
+                `;
+                commentsSection.appendChild(commentEl);
+            });
+        }
+
+        // Post Comment
+        document.getElementById('commentForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('commentEmail').value;
+            const text = document.getElementById('commentText').value;
+
+            try {
+                await addDoc(collection(db, `posts/${currentPostId}/comments`), {
+                    email,
+                    text,
+                    createdAt: serverTimestamp()
+                });
+                document.getElementById('commentForm').reset();
+                loadComments(currentPostId);
+            } catch (error) {
+                alert('Error posting comment: ' + error.message);
+            }
+        });
+
+        // Event Listeners
+        adminBtn.addEventListener('click', () => {
+            adminModal.style.display = 'flex';
+        });
+
+        document.getElementById('closeModal').addEventListener('click', () => {
+            adminModal.style.display = 'none';
+        });
+
+        document.getElementById('postClose').addEventListener('click', () => {
+            postModal.style.display = 'none';
+        });
+
+        window.addEventListener('click', (e) => {
+            if (e.target === adminModal) adminModal.style.display = 'none';
+            if (e.target === postModal) postModal.style.display = 'none';
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await signOut(auth);
+            currentUser = null;
+            adminDashboard.style.display = 'none';
+            adminLogin.style.display = 'block';
+        });
+
+        // Auth State Listener
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                if (adminModal.style.display === 'flex') {
+                    adminLogin.style.display = 'none';
+                    adminDashboard.style.display = 'block';
+                }
+            }
+        });
+
+        // Initialize
+        loadPosts();
+    </script>
+</body>
+</html>
